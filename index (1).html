@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Latchkey · AI rental voice assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EEF1F5; --surface:#FFFFFF; --surface-2:#F6F8FB; --ink:#18202C; --muted:#5B6676; --line:#D5DBE4;
+  --brass:#A86F0C; --brass-soft:#F5E7C8; --blue:#2F4FB8; --blue-soft:#E3E9FA; --ok:#1F7A4D; --ok-soft:#DDF1E6; --warn:#9A5B00; --warn-soft:#FBEBD0;
+  --on-brass:#FFFFFF;
+  color-scheme: light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  --display:"Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --body:"Figtree", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151D; --surface:#18202B; --surface-2:#1E2734; --ink:#E8ECF2; --muted:#9AA5B5; --line:#2C3746;
+    --brass:#E3AC40; --brass-soft:#3A2E17; --blue:#8DA3F2; --blue-soft:#232D4A; --ok:#5FCB94; --ok-soft:#173326; --warn:#F0B055; --warn-soft:#3A2A12;
+    --on-brass:#1A1407; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151D; --surface:#18202B; --surface-2:#1E2734; --ink:#E8ECF2; --muted:#9AA5B5; --line:#2C3746;
+  --brass:#E3AC40; --brass-soft:#3A2E17; --blue:#8DA3F2; --blue-soft:#232D4A; --ok:#5FCB94; --ok-soft:#173326; --warn:#F0B055; --warn-soft:#3A2A12;
+  --on-brass:#1A1407; color-scheme: dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 20px 48px}
+
+/* Header */
+header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand svg{flex:none}
+.brand h1{font-family:var(--display);font-weight:800;font-size:1.6rem;letter-spacing:-.02em;margin:0;line-height:1}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:.9rem}
+.top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:.82rem;color:var(--muted)}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.chip.live .dot{background:var(--ok)}
+
+/* Stepper (a real sequence) */
+ol.steps{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+ol.steps li button{width:100%;text-align:left;background:transparent;border:0;border-top:3px solid var(--line);padding:10px 2px 0;cursor:pointer;display:flex;gap:10px;align-items:baseline}
+ol.steps li button:disabled{cursor:default}
+ol.steps .n{font-family:var(--display);font-weight:700;font-size:1.05rem;color:var(--muted)}
+ol.steps .t{font-weight:600;font-size:.92rem;color:var(--muted)}
+ol.steps li.done button{border-top-color:var(--ink)}
+ol.steps li.done .n,ol.steps li.done .t{color:var(--ink)}
+ol.steps li.current button{border-top-color:var(--brass)}
+ol.steps li.current .n,ol.steps li.current .t{color:var(--brass)}
+
+/* Layout */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.stage{padding:28px;min-height:560px}
+.notes{padding:20px;position:sticky;top:16px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}.notes{position:static}.stage{padding:20px;min-height:0}}
+@media (max-width:560px){ol.steps .t{font-size:.78rem} ol.steps li button{flex-direction:column;gap:0}}
+
+h2.title{font-family:var(--display);font-weight:700;font-size:2rem;letter-spacing:-.025em;line-height:1.1;margin:0 0 8px}
+.lede{color:var(--muted);margin:0 0 24px;max-width:60ch}
+[hidden]{display:none !important}
+
+/* Form */
+form.req{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;max-width:640px}
+form.req .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:.9rem}
+label.f small{font-weight:400;color:var(--muted)}
+.inp{border:1px solid var(--line);background:var(--surface-2);border-radius:10px;padding:11px 12px;width:100%}
+.inp:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px var(--blue-soft)}
+textarea.inp{min-height:84px;resize:vertical}
+@media (max-width:560px){form.req{grid-template-columns:1fr}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);padding:10px 16px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--brass);border-color:var(--brass);color:var(--on-brass)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.small{padding:6px 12px;font-size:.85rem}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--ink);background:var(--surface-2)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.err{color:#C0392B;font-size:.85rem;min-height:1.2em;margin:0}
+
+/* Voice stage */
+.talk{display:grid;grid-template-rows:auto 1fr auto;gap:16px;height:100%}
+.orb-zone{display:flex;align-items:center;gap:22px;padding:6px 0 4px}
+.orb{position:relative;width:118px;height:118px;flex:none;border-radius:50%;border:0;background:var(--brass);color:var(--on-brass);cursor:pointer;display:grid;place-items:center;box-shadow:0 0 0 8px var(--brass-soft)}
+.orb svg{width:40px;height:40px}
+.orb::before,.orb::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--brass);opacity:0;pointer-events:none}
+.orb.listening::before{animation:ring 1.6s ease-out infinite}
+.orb.listening::after{animation:ring 1.6s .8s ease-out infinite}
+@keyframes ring{from{transform:scale(1);opacity:.7}to{transform:scale(1.45);opacity:0}}
+.orb .bars{display:none;gap:4px;align-items:center;height:40px}
+.orb .bars i{width:5px;border-radius:3px;background:currentColor;height:12px;animation:bar 0.9s ease-in-out infinite}
+.orb .bars i:nth-child(2){animation-delay:.15s}.orb .bars i:nth-child(3){animation-delay:.3s}.orb .bars i:nth-child(4){animation-delay:.45s}
+@keyframes bar{0%,100%{height:10px}50%{height:36px}}
+.orb.speaking .bars{display:flex}.orb.speaking .mic{display:none}
+.orb.thinking{animation:breathe 1.4s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 0 0 16px var(--brass-soft)}}
+.orb:disabled{opacity:.45;cursor:not-allowed}
+.orb-text strong{display:block;font-family:var(--display);font-size:1.35rem;letter-spacing:-.015em;line-height:1.2}
+.orb-text span{color:var(--muted);font-size:.92rem}
+.live-line{font-style:italic;color:var(--blue);min-height:1.5em;font-size:.95rem}
+
+.log{display:flex;flex-direction:column;gap:12px;max-height:420px;overflow-y:auto;padding:4px 2px 4px 0;min-height:200px}
+.msg{max-width:82%;padding:10px 14px;border-radius:14px;line-height:1.45;font-size:.97rem}
+.msg.agent{background:var(--surface-2);border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+.msg.user{background:var(--blue);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+:root[data-theme="dark"] .msg.user{color:#0E1424}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .msg.user{color:#0E1424}}
+.msg .who{display:block;font-size:.75rem;font-weight:700;opacity:.7;margin-bottom:2px}
+.msg.sys{align-self:center;background:transparent;color:var(--muted);font-size:.85rem;padding:2px 8px}
+.typing{display:inline-flex;gap:4px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.2}}
+.composer{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.composer .inp{flex:1}
+
+/* Results */
+.res-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:18px}
+.homes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.home{border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;background:var(--surface)}
+.home.best{border-color:var(--brass);box-shadow:0 0 0 1px var(--brass)}
+.facade{height:108px;position:relative;display:flex;align-items:flex-end;padding:10px 12px}
+.facade svg{position:absolute;inset:0;width:100%;height:100%}
+.match{position:relative;background:var(--surface);color:var(--ink);font-weight:700;font-size:.82rem;border-radius:999px;padding:3px 10px}
+.home .bd{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.home h3{margin:0;font-family:var(--display);font-size:1.12rem;letter-spacing:-.01em;line-height:1.25}
+.rent{font-family:var(--display);font-weight:800;font-size:1.4rem;letter-spacing:-.02em}
+.rent small{font-family:var(--body);font-weight:500;font-size:.85rem;color:var(--muted)}
+.facts{display:flex;flex-wrap:wrap;gap:6px;font-size:.8rem}
+.facts span{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+.why{font-size:.84rem;color:var(--muted);margin:0}
+.fresh{font-size:.8rem;display:flex;align-items:center;gap:6px}
+.fresh.ok{color:var(--ok)}.fresh.old{color:var(--warn)}
+.home .btn{margin-top:auto}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--muted)}
+
+/* Owner card in chat */
+.owner{border:1px solid var(--brass);background:var(--brass-soft);border-radius:12px;padding:12px 14px;margin-top:8px;color:var(--ink)}
+.owner dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0;font-size:.9rem}
+.owner dt{color:var(--muted)}.owner dd{margin:0;font-weight:600}
+.owner a{color:inherit}
+.quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.quick button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:.85rem;cursor:pointer}
+.quick button:hover{border-color:var(--brass);color:var(--brass)}
+
+/* Agent notes */
+.notes h3{font-family:var(--display);font-size:1.1rem;margin:0 0 2px;letter-spacing:-.01em}
+.notes p.sub{color:var(--muted);font-size:.84rem;margin:0 0 14px}
+.slots{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column}
+.slots li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.slots li .k{color:var(--muted)}
+.slots li .v{font-weight:600;text-align:right}
+.slots li.wait .v{color:var(--muted);font-weight:400;font-style:italic}
+.slots li.req .k::after{content:" *";color:var(--brass)}
+.slots li.flash .v{animation:flash 1.2s}
+@keyframes flash{0%{color:var(--brass)}100%{}}
+.eng{font-size:.82rem;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 14px}
+.eng dt{color:var(--muted)}.eng dd{margin:0;font-weight:600}
+details.raw summary{cursor:pointer;font-size:.85rem;font-weight:600;color:var(--muted)}
+details.raw pre{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:.75rem;overflow-x:auto;margin:8px 0 0;max-height:240px}
+.pipeline{font-size:.82rem;color:var(--muted);border-left:3px solid var(--brass);padding:4px 0 4px 10px;margin:0 0 14px}
+
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="12" fill="var(--brass)"/><circle cx="17" cy="22" r="7" fill="none" stroke="var(--on-brass)" stroke-width="3"/><path d="M24 22h12M31 22v5M35 22v4" stroke="var(--on-brass)" stroke-width="3" stroke-linecap="round"/></svg>
+      <div><h1>Latchkey</h1><p>Talk to an AI agent, get matched to a rental, reach the owner.</p></div>
+    </div>
+    <div class="top-actions">
+      <span class="chip" id="engChip"><span class="dot"></span><span id="engChipText">Starting agent…</span></span>
+      <button class="btn small ghost" id="themeBtn" type="button" aria-label="Switch light or dark theme">Theme</button>
+      <button class="btn small" id="resetBtn" type="button">Start over</button>
+    </div>
+  </header>
+
+  <ol class="steps" id="steps">
+    <li data-step="1"><button type="button"><span class="n">1</span><span class="t">Rental request</span></button></li>
+    <li data-step="2"><button type="button"><span class="n">2</span><span class="t">Voice session</span></button></li>
+    <li data-step="3"><button type="button"><span class="n">3</span><span class="t">Matched homes</span></button></li>
+    <li data-step="4"><button type="button"><span class="n">4</span><span class="t">Owner contact</span></button></li>
+  </ol>
+
+  <div class="grid">
+    <main class="panel stage" id="stage">
+
+      <!-- STEP 1 -->
+      <section id="s1">
+        <h2 class="title">Tell us who you are, then talk it through.</h2>
+        <p class="lede">Fill in the request below. Next, you’ll speak with the Latchkey agent in your browser. No phone call needed. It asks about area, budget and home type, then searches the listings.</p>
+        <form class="req" id="reqForm" novalidate>
+          <label class="f">Full name<input class="inp" id="fName" autocomplete="name" placeholder="Priya Sharma" required></label>
+          <label class="f">Phone<input class="inp" id="fPhone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" required></label>
+          <label class="f">City
+            <select class="inp" id="fCity"><option>Bengaluru</option></select>
+          </label>
+          <label class="f">Moving in
+            <select class="inp" id="fMove"><option>Within 2 weeks</option><option selected>This month</option><option>Next month</option><option>Just exploring</option></select>
+          </label>
+          <label class="f full">Anything else? <small>Optional. The agent reads this before it starts.</small>
+            <textarea class="inp" id="fNote" placeholder="e.g. Working near Bellandur, have a small dog."></textarea>
+          </label>
+          <p class="err full" id="fErr" role="alert"></p>
+          <div class="row full">
+            <button class="btn primary" type="submit">Submit and start voice session</button>
+            <button class="btn" type="button" id="demoBtn">Watch a demo conversation</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- STEP 2 -->
+      <section id="s2" hidden>
+        <div class="talk">
+          <div class="orb-zone">
+            <button class="orb" id="orb" type="button" aria-label="Tap to talk">
+              <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            </button>
+            <div class="orb-text">
+              <strong id="orbTitle">Tap to talk</strong>
+              <span id="orbSub">Speak naturally, e.g. “2BHK in HSR Layout under 35k.”</span>
+              <div class="live-line" id="liveLine" aria-live="polite"></div>
+            </div>
+          </div>
+          <div class="log" id="log" aria-live="polite"></div>
+          <form class="composer" id="composer">
+            <input class="inp" id="textIn" placeholder="Or type your answer…" autocomplete="off" aria-label="Type a message to the agent">
+            <button class="btn primary" type="submit">Send</button>
+            <button class="btn" type="button" id="muteBtn" aria-pressed="false" title="Turn the agent’s voice on or off">Voice on</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section id="s3" hidden>
+        <div class="res-head">
+          <div>
+            <h2 class="title" id="resTitle">Homes that fit</h2>
+            <p class="lede" id="resSub" style="margin:0"></p>
+          </div>
+          <div class="row">
+            <button class="btn small" type="button" id="refineBtn">Refine by voice</button>
+          </div>
+        </div>
+        <div class="homes" id="homes"></div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section id="s4" hidden>
+        <div class="talk">
+          <div>
+            <h2 class="title">You’re connected</h2>
+            <p class="lede" style="margin:0">Owner details are below. Ask anything about the home and the assistant answers from the listing.</p>
+          </div>
+          <div class="log" id="chatLog" aria-live="polite"></div>
+          <div>
+            <div class="quick" id="quick"></div>
+            <form class="composer" id="chatForm" style="margin-top:12px">
+              <input class="inp" id="chatIn" placeholder="Ask about deposit, pets, metro, visit…" autocomplete="off" aria-label="Ask about this home">
+              <button class="btn primary" type="submit">Ask</button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="panel notes" aria-label="What the agent has understood">
+      <h3>Agent’s notes</h3>
+      <p class="sub">Live view of what the AI has extracted. Starred items are needed before searching.</p>
+      <ul class="slots" id="slots"></ul>
+      <div class="pipeline" id="pipeline">Waiting for the request form.</div>
+      <dl class="eng">
+        <dt>Understanding</dt><dd id="engNlu">…</dd>
+        <dt>Listening</dt><dd id="engStt">…</dd>
+        <dt>Speaking</dt><dd id="engTts">…</dd>
+        <dt>Listings</dt><dd id="engDb">…</dd>
+      </dl>
+      <details class="raw"><summary>Structured state (JSON)</summary><pre id="rawJson">{}</pre></details>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = n => "₹" + Math.round(n).toLocaleString("en-IN");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+
+/* ---------- Theme ---------- */
+(function(){
+  const saved = store.get("lk-theme"); if (saved) document.documentElement.dataset.theme = saved;
+  $("#themeBtn").onclick = () => {
+    const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next; store.set("lk-theme", next);
+  };
+})();
+
+/* ---------- Property database (structured, seeded demo data) ---------- */
+const AREAS = [
+  {name:"Koramangala", lat:12.9352, lng:77.6245, base:22000, alias:["koramangala","kora mangala","koramangla"]},
+  {name:"Indiranagar", lat:12.9784, lng:77.6408, base:24000, alias:["indiranagar","indira nagar","indranagar"]},
+  {name:"HSR Layout", lat:12.9116, lng:77.6474, base:20000, alias:["hsr","h s r","hsr layout"]},
+  {name:"Whitefield", lat:12.9698, lng:77.7500, base:17000, alias:["whitefield","white field"]},
+  {name:"Electronic City", lat:12.8452, lng:77.6602, base:12500, alias:["electronic city","electronics city","e city","ecity"]},
+  {name:"Marathahalli", lat:12.9592, lng:77.6974, base:16000, alias:["marathahalli","marathalli","marthahalli"]},
+  {name:"BTM Layout", lat:12.9166, lng:77.6101, base:15000, alias:["btm","b t m","btm layout"]},
+  {name:"Jayanagar", lat:12.9250, lng:77.5938, base:19000, alias:["jayanagar","jaya nagar"]},
+  {name:"JP Nagar", lat:12.9063, lng:77.5857, base:16000, alias:["jp nagar","j p nagar","jpnagar"]},
+  {name:"Hebbal", lat:13.0358, lng:77.5970, base:18000, alias:["hebbal","hebal"]},
+  {name:"Yelahanka", lat:13.1007, lng:77.5963, base:13000, alias:["yelahanka","yelahanka new town"]},
+  {name:"Bellandur", lat:12.9260, lng:77.6762, base:20000, alias:["bellandur","belandur"]},
+  {name:"Malleshwaram", lat:13.0031, lng:77.5643, base:18500, alias:["malleshwaram","malleswaram","malleshwaram"]},
+  {name:"Banashankari", lat:12.9255, lng:77.5468, base:14000, alias:["banashankari","bana shankari"]},
+  {name:"Sarjapur Road", lat:12.9010, lng:77.6890, base:17000, alias:["sarjapur","sarjapur road","sarjapura"]}
+];
+const OWNERS = ["Ramesh Iyer","Lakshmi Narayan","Arjun Reddy","Fatima Khan","Suresh Gowda","Meera Pillai","Vikram Shetty","Ananya Rao","Joseph D’Souza","Kavitha Murthy","Imran Sheikh","Deepa Kulkarni","Harish Nair","Sunita Bhat","Prakash Hegde"];
+const SOCIETIES = ["Palm Grove","Lakeview Residency","Sobha Meadows","Green Acres","Brigade Court","Mantri Elegance","Prestige Nook","Sunrise Towers","Cedar Heights","Banyan Enclave","Orchid Homes","Silver Oak"];
+const AMEN = ["Lift","Power backup","Gym","Security","Gas pipeline","Balcony","Play area","Pool","Rainwater harvest","Clubhouse"];
+
+function rng(seed){ return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+const R = rng(20261127);
+const pick = a => a[Math.floor(R() * a.length)];
+
+const LISTINGS = [];
+AREAS.forEach((a, ai) => {
+  for (let j = 0; j < 3; j++) {
+    let bhk = j + 1, type = "apartment";
+    const roll = R();
+    if (j === 0 && roll < .2) bhk = 0;
+    if (j === 2 && roll < .18) { type = "villa"; bhk = 3 + (R() < .5 ? 1 : 0); }
+    else if (j === 1 && roll < .15) type = "independent house";
+    const furn = pick(["full","semi","semi","none"]);
+    const bf = {0:.68,1:1,2:1.55,3:2.2,4:3.1}[bhk];
+    const tf = type === "villa" ? 1.6 : type === "independent house" ? 1.08 : 1;
+    const ff = {full:1.15, semi:1, none:.9}[furn];
+    const rent = Math.round(a.base * bf * tf * ff * (0.9 + R() * .24) / 500) * 500;
+    const id = "LK-" + (1001 + ai * 3 + j);
+    const owner = OWNERS[(ai + j * 5) % OWNERS.length];
+    const amen = AMEN.filter(() => R() < .45).slice(0, 5);
+    LISTINGS.push({
+      id, area:a.name, type, bhk,
+      society: type === "apartment" ? pick(SOCIETIES) : (type === "villa" ? "Gated villa community" : "Independent property"),
+      rent, deposit: rent * (R() < .5 ? 6 : 3), maintenance: type === "apartment" ? Math.round((1500 + R() * 3500) / 100) * 100 : 0,
+      furnishing: furn, sqft: Math.round(({0:380,1:620,2:1080,3:1500,4:2300})[bhk] * (0.9 + R() * .3) / 10) * 10,
+      floor: type === "apartment" ? 1 + Math.floor(R() * 12) : 0,
+      pets: R() < .55, parking: R() < .7 ? (R() < .6 ? "car" : "bike") : "none",
+      tenants: pick(["any","any","family","bachelor"]),
+      metro_km: Math.round((0.3 + R() * 4) * 10) / 10,
+      available_from: pick(["Immediately","1 Dec 2026","15 Dec 2026","1 Jan 2027"]),
+      verified_days: Math.floor(R() * 22),
+      available: R() < .93,
+      amenities: amen.length ? amen : ["Security"],
+      lat: a.lat + (R() - .5) * .02, lng: a.lng + (R() - .5) * .02,
+      owner: { name: owner, phone: "+91 90000 " + String(10000 + ai * 300 + j * 97).slice(-5), email: owner.toLowerCase().replace(/[^a-z]+/g, ".").replace(/\.$/, "") + "@example.com", best_time: pick(["10am–1pm","After 6pm","Weekends","9am–8pm"]) }
+    });
+  }
+});
+
+/* ---------- App state ---------- */
+const SLOT_DEF = [
+  {k:"area", label:"Area", req:true},
+  {k:"budget_max", label:"Budget (max / month)", req:true},
+  {k:"bhk", label:"Bedrooms", req:true},
+  {k:"property_type", label:"Property type"},
+  {k:"furnishing", label:"Furnishing"},
+  {k:"pets", label:"Pets"},
+  {k:"parking", label:"Parking"},
+  {k:"tenant_type", label:"Tenant type"},
+  {k:"move_in", label:"Move-in"}
+];
+let S;
+function freshState(){
+  return { step:1, maxStep:1, user:null, slots:{}, history:[], optionalAsked:false, lastAsked:null, results:[], selected:null, chat:[], searched:0 };
+}
+S = freshState();
+
+/* ---------- Capabilities: Claude runtime with browser fallbacks ---------- */
+const CAP = { sample:null, dict:null, tts:null };
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const hasSynth = "speechSynthesis" in window;
+const use = name => (window.claude && typeof window.claude.use === "function") ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+let nluMode = "rules";
+
+function renderEngine(){
+  $("#engNlu").textContent = nluMode === "claude" ? "Claude (LLM)" : "Built-in parser";
+  $("#engStt").textContent = CAP.dict ? "Claude dictation" : (SR && !sttBlocked ? "Browser speech" : "Typing only");
+  $("#engTts").textContent = CAP.tts ? "Claude voice" : (hasSynth ? "Browser voice" : "Text only");
+  $("#engDb").textContent = LISTINGS.length + " homes, " + AREAS.length + " areas";
+  const chip = $("#engChip");
+  chip.classList.toggle("live", true);
+  $("#engChipText").textContent = nluMode === "claude" ? "Agent online · Claude" : "Agent online";
+}
+renderEngine();
+(async () => {
+  const [s, d, t] = await Promise.all([use("sample"), use("dictation"), use("tts")]);
+  CAP.sample = s; CAP.dict = d; CAP.tts = t;
+  if (s) nluMode = "claude";
+  if (d) wireDictation();
+  if (t) t.onState(({state}) => { if (state === "speaking") setOrb("speaking"); else if (state === "idle" && orbState === "speaking") setOrb("idle"); });
+  renderEngine();
+})();
+
+/* ---------- Steps & navigation ---------- */
+function go(step){
+  S.step = step; S.maxStep = Math.max(S.maxStep, step);
+  [1,2,3,4].forEach(n => $("#s" + n).hidden = n !== step);
+  document.querySelectorAll("#steps li").forEach(li => {
+    const n = +li.dataset.step;
+    li.classList.toggle("current", n === step);
+    li.classList.toggle("done", n < step || (n <= S.maxStep && n !== step));
+    li.querySelector("button").disabled = n > S.maxStep;
+    li.querySelector("button").setAttribute("aria-current", n === step ? "step" : "false");
+  });
+  if (step === 2) setTimeout(() => $("#textIn").focus({preventScroll:true}), 50);
+}
+document.querySelectorAll("#steps li button").forEach(b => b.onclick = () => { const n = +b.parentElement.dataset.step; if (n <= S.maxStep) go(n); });
+
+/* ---------- Agent notes panel ---------- */
+let prevSlots = {};
+function fmtSlot(k, v){
+  if (v === undefined || v === null) return null;
+  if (v === "any") return "No preference";
+  switch (k) {
+    case "budget_max": return inr(v);
+    case "bhk": return v === 0 ? "Studio / 1RK" : v + " BHK";
+    case "furnishing": return {full:"Fully furnished", semi:"Semi-furnished", none:"Unfurnished"}[v] || v;
+    case "pets": return v ? "Has pets" : "No pets";
+    case "parking": return v ? "Needed" : "Not needed";
+    case "property_type": return v[0].toUpperCase() + v.slice(1);
+    case "tenant_type": return v[0].toUpperCase() + v.slice(1);
+    default: return String(v);
+  }
+}
+function renderNotes(){
+  const ul = $("#slots"); ul.innerHTML = "";
+  SLOT_DEF.forEach(d => {
+    const v = fmtSlot(d.k, S.slots[d.k]);
+    const li = document.createElement("li");
+    li.className = (d.req ? "req " : "") + (v ? "" : "wait") + (v && prevSlots[d.k] !== S.slots[d.k] ? " flash" : "");
+    const k = document.createElement("span"); k.className = "k"; k.textContent = d.label;
+    const val = document.createElement("span"); val.className = "v"; val.textContent = v || "waiting";
+    li.append(k, val); ul.append(li);
+  });
+  prevSlots = {...S.slots};
+  $("#rawJson").textContent = JSON.stringify({ user: S.user ? {name:S.user.name, city:S.user.city, moving:S.user.move} : null, preferences: S.slots, stage: ["","request","voice","results","contact"][S.step], results: S.results.map(r => ({id:r.l.id, score:r.score})), selected: S.selected ? S.selected.id : null }, null, 2);
+}
+function setPipeline(t){ $("#pipeline").textContent = t; }
+renderNotes();
+
+/* ---------- Conversation log ---------- */
+function addMsg(logSel, who, text, extraNode){
+  const log = $(logSel);
+  const div = document.createElement("div");
+  div.className = "msg " + who;
+  if (who !== "sys") { const w = document.createElement("span"); w.className = "who"; w.textContent = who === "agent" ? "Latchkey" : (S.user ? S.user.name.split(" ")[0] : "You"); div.append(w); }
+  const p = document.createElement("span"); p.textContent = text; div.append(p);
+  if (extraNode) div.append(extraNode);
+  log.append(div); log.scrollTop = log.scrollHeight;
+  return div;
+}
+function typingBubble(logSel){
+  const log = $(logSel);
+  const div = document.createElement("div"); div.className = "msg agent";
+  div.innerHTML = '<span class="typing" aria-label="Agent is thinking"><i></i><i></i><i></i></span>';
+  log.append(div); log.scrollTop = log.scrollHeight; return div;
+}
+
+/* ---------- Orb state ---------- */
+let orbState = "idle";
+function setOrb(state){
+  orbState = state;
+  const orb = $("#orb");
+  orb.classList.remove("listening","speaking","thinking");
+  if (state !== "idle") orb.classList.add(state);
+  const T = { idle:["Tap to talk", sttAvailable() ? "Speak naturally, e.g. “2BHK in HSR Layout under 35k.”" : "Voice input isn’t available in this browser view. Type below instead."],
+              listening:["Listening…","Tap again when you’re done."],
+              thinking:["Thinking…","Matching what you said to the listings."],
+              speaking:["Latchkey is speaking","Tap to interrupt and answer."] }[state];
+  $("#orbTitle").textContent = T[0]; $("#orbSub").textContent = T[1];
+  orb.setAttribute("aria-label", state === "listening" ? "Stop listening and send" : "Tap to talk");
+}
+
+/* ---------- Text-to-speech ---------- */
+let muted = false, voicePick = null;
+function chooseVoice(){
+  if (!hasSynth) return;
+  const vs = speechSynthesis.getVoices();
+  voicePick = vs.find(v => /en-IN/i.test(v.lang)) || vs.find(v => /Google UK English Female|Samantha|Natural/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null;
+}
+if (hasSynth) { chooseVoice(); speechSynthesis.onvoiceschanged = chooseVoice; }
+function stopSpeaking(){ try { CAP.tts && CAP.tts.stop(); } catch {} if (hasSynth) speechSynthesis.cancel(); if (orbState === "speaking") setOrb("idle"); }
+function speak(text){
+  if (muted || !text) return;
+  if (CAP.tts) {
+    setOrb("speaking");
+    CAP.tts.speak(text).then(() => { if (orbState === "speaking") setOrb("idle"); }).catch(e => {
+      if (e && e.code === "not_granted") { CAP.tts = null; renderEngine(); browserSpeak(text); }
+      else if (orbState === "speaking") setOrb("idle");
+    });
+    return;
+  }
+  browserSpeak(text);
+}
+function browserSpeak(text){
+  if (!hasSynth) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  if (voicePick) u.voice = voicePick;
+  u.rate = 1.04; u.pitch = 1;
+  u.onstart = () => setOrb("speaking");
+  u.onend = u.onerror = () => { if (orbState === "speaking") setOrb("idle"); };
+  speechSynthesis.speak(u);
+}
+$("#muteBtn").onclick = () => {
+  muted = !muted; $("#muteBtn").textContent = muted ? "Voice off" : "Voice on"; $("#muteBtn").setAttribute("aria-pressed", String(muted));
+  if (muted) stopSpeaking();
+};
+
+/* ---------- Speech-to-text ---------- */
+let sttBlocked = false, rec = null, dictBuffer = "", silenceTimer = null;
+const sttAvailable = () => !!CAP.dict || (!!SR && !sttBlocked);
+function wireDictation(){
+  const d = CAP.dict;
+  d.onPartial(({text}) => { $("#liveLine").textContent = (dictBuffer + " " + text).trim(); armSilence(); });
+  d.onFinal(({text}) => { dictBuffer = (dictBuffer + " " + text).trim(); $("#liveLine").textContent = dictBuffer; armSilence(); });
+  d.onState(({state, reason}) => {
+    if (state === "listening") setOrb("listening");
+    if (state === "idle") {
+      clearTimeout(silenceTimer);
+      if (reason === "not_granted" || reason === "unavailable") { CAP.dict = null; renderEngine(); }
+      const said = dictBuffer.trim(); dictBuffer = "";
+      $("#liveLine").textContent = "";
+      if (orbState === "listening") setOrb("idle");
+      if (said) handleUser(said);
+    }
+  });
+}
+function armSilence(){ clearTimeout(silenceTimer); silenceTimer = setTimeout(() => { if (CAP.dict) CAP.dict.stop().catch(() => {}); else if (rec) rec.stop(); }, 1800); }
+function startListening(){
+  stopSpeaking();
+  if (CAP.dict) {
+    dictBuffer = "";
+    CAP.dict.start().catch(e => {
+      setOrb("idle");
+      if (e && (e.code === "not_granted" || e.code === "unavailable")) { CAP.dict = null; renderEngine(); startBrowserRec(); }
+    });
+    setOrb("listening");
+    return;
+  }
+  startBrowserRec();
+}
+function startBrowserRec(){
+  if (!SR || sttBlocked) { setOrb("idle"); addMsg("#log", "sys", "Voice input isn’t available here. Type your answer below; the agent still talks back."); return; }
+  rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = "";
+  rec.onstart = () => setOrb("listening");
+  rec.onresult = ev => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript + " "; else interim += ev.results[i][0].transcript;
+    }
+    $("#liveLine").textContent = (finalText + interim).trim();
+  };
+  rec.onerror = ev => {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") {
+      sttBlocked = true; renderEngine();
+      addMsg("#log", "sys", "The microphone is blocked in this view. Type your answer below, or open the page in Chrome and allow the mic.");
+    }
+  };
+  rec.onend = () => {
+    const said = finalText.trim() || $("#liveLine").textContent.trim();
+    $("#liveLine").textContent = ""; rec = null;
+    if (orbState === "listening") setOrb("idle");
+    if (said) handleUser(said);
+  };
+  try { rec.start(); } catch { setOrb("idle"); }
+}
+function stopListening(){ if (CAP.dict) CAP.dict.stop().catch(() => {}); else if (rec) rec.stop(); }
+$("#orb").onclick = () => {
+  if (orbState === "listening") return stopListening();
+  if (orbState === "thinking") return;
+  startListening();
+};
+
+/* ---------- Rule-based understanding (always available) ---------- */
+const WORDNUM = {one:1,two:2,three:3,four:4,five:5,single:1,double:2,ten:10,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function wordsToDigits(t){
+  return t.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-]?(one|two|three|four|five|six|seven|eight|nine)\b/g, (_, a, b) => String(WORDNUM[a] + ({one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9})[b]))
+          .replace(/\b(one|two|three|four|five|ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/g, m => String(WORDNUM[m]));
+}
+function matchArea(text){
+  const t = " " + text.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ") + " ";
+  let best = null;
+  for (const a of AREAS) for (const al of a.alias) if (t.includes(" " + al + " ") && (!best || al.length > best.len)) best = {area:a.name, len:al.length};
+  return best ? best.area : null;
+}
+const NEG_ANY = /\b(no preference|doesn'?t matter|does not matter|anything|any is fine|not really|no requirement|nothing else|that'?s all|that is all|nope|skip|whatever|either)\b/;
+function ruleExtract(raw){
+  let t = wordsToDigits(raw.toLowerCase().replace(/,(?=\d{3})/g, "").replace(/₹|rs\.?|rupees|inr/g, " "));
+  const up = {};
+  const area = matchArea(t); if (area) up.area = area;
+
+  // bedrooms / type
+  let m = t.match(/(\d)\s*-?\s*(bhk|b\s?h\s?k|bed(room)?s?|br\b)/);
+  if (m) up.bhk = Math.min(4, +m[1]);
+  if (/\b(studio|1\s?rk|one room kitchen)\b/.test(t)) up.bhk = 0;
+  if (/\bvilla\b/.test(t)) up.property_type = "villa";
+  else if (/independent (house|home)|\bhouse\b|row house/.test(t)) up.property_type = "independent house";
+  else if (/\b(flat|apartment|gated)\b/.test(t)) up.property_type = "apartment";
+  if (/\bpg\b|paying guest/.test(t)) up.property_type = "pg";
+  t = t.replace(/(\d)\s*-?\s*(bhk|b\s?h\s?k|bed(room)?s?|br\b)/g, " ");
+
+  // budget
+  const nums = [];
+  const re = /(\d+(?:\.\d+)?)\s*(k\b|thousand|lakh|lac|l\b)?/g; let mm;
+  while ((mm = re.exec(t))) {
+    let v = parseFloat(mm[1]); const u = mm[2] || "";
+    if (/^k|thousand/.test(u)) v *= 1000; else if (/^l/.test(u)) v *= 100000;
+    else if (v < 1000 && (S.lastAsked === "budget_max" || /budget|rent|spend|afford|under|below|upto|up to|max|around|within/.test(t))) { if (v >= 5 && v <= 300) v *= 1000; else continue; }
+    else if (v < 3000) continue;
+    if (v >= 3000 && v <= 2000000) nums.push(v);
+  }
+  if (nums.length) up.budget_max = Math.max(...nums);
+
+  // furnishing
+  if (/semi[\s-]?furnish/.test(t)) up.furnishing = "semi";
+  else if (/\b(un ?furnished|not furnished|without furniture|empty)\b/.test(t)) up.furnishing = "none";
+  else if (/\b(fully|full|completely)?\s*furnished\b/.test(t)) up.furnishing = "full";
+
+  // pets
+  if (/\bno (pets?|dogs?|cats?)\b|don'?t have (a |any )?(pet|dog|cat)/.test(t)) up.pets = false;
+  else if (/\b(pets?|dogs?|cats?|puppy|kitten)\b/.test(t)) up.pets = true;
+
+  // parking
+  if (/no (need for )?parking|don'?t need parking|no car/.test(t)) up.parking = false;
+  else if (/\b(parking|car|bike|two wheeler|scooter)\b/.test(t)) up.parking = true;
+
+  // tenant
+  if (/\b(family|wife|husband|kids|children|parents)\b/.test(t)) up.tenant_type = "family";
+  else if (/\b(bachelor|single|alone|myself|roommate|flatmate)\b/.test(t)) up.tenant_type = "bachelor";
+  else if (/\bcouple\b/.test(t)) up.tenant_type = "couple";
+
+  // move in
+  if (/\b(immediately|asap|right away|this week)\b/.test(t)) up.move_in = "Immediately";
+  else if (/next month/.test(t)) up.move_in = "Next month";
+  else { const mo = t.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/); if (mo) up.move_in = mo[1][0].toUpperCase() + mo[1].slice(1); }
+
+  // "no preference" answer to the last question
+  if (NEG_ANY.test(t) && S.lastAsked && up[S.lastAsked] === undefined) {
+    if (S.lastAsked === "optional") { /* handled by flow */ }
+    else if (S.lastAsked === "bhk") up.bhk = "any";
+    else if (S.lastAsked === "area") up.area = "any";
+  }
+  let intent = "continue";
+  if (/\b(show|search|find|look)\b.*\b(homes?|flats?|options?|places?|listings?|now|me)\b|\bgo ahead\b|\bthat'?s it\b/.test(t)) intent = "search";
+  if (/\b(cheaper|lower|less expensive|reduce)\b/.test(t) && S.slots.budget_max && up.budget_max === undefined) { up.budget_max = Math.round(S.slots.budget_max * .85 / 500) * 500; intent = "refine"; }
+  if (/\b(bigger|larger|more space)\b/.test(t) && typeof S.slots.bhk === "number" && up.bhk === undefined) { up.bhk = Math.min(4, S.slots.bhk + 1); intent = "refine"; }
+  return {updates: up, intent};
+}
+
+/* ---------- Claude understanding (when the viewer’s runtime provides it) ---------- */
+async function claudeExtract(text){
+  const convo = S.history.slice(-8).map(h => (h.role === "user" ? "Tenant: " : "Agent: ") + h.content).join("\n");
+  const prompt = `You are the understanding module of "Latchkey", a friendly voice assistant that helps people rent homes in Bengaluru, India. Read the tenant's latest words and return JSON only, no markdown.
+
+Known areas (use exact spelling): ${AREAS.map(a => a.name).join(", ")}.
+Current preferences: ${JSON.stringify(S.slots)}
+Tenant profile: ${JSON.stringify({name: S.user.name.split(" ")[0], moving: S.user.move, note: S.user.note || ""})}
+Recent conversation:
+${convo || "(none yet)"}
+Tenant just said: "${text.replace(/"/g, "'")}"
+
+Return exactly: {"updates": {...}, "reply": "...", "intent": "continue" | "search" | "refine"}
+"updates" holds ONLY fields the tenant stated or changed now: area (a known area or "any"), budget_max (integer monthly INR; "35k" = 35000; a range gives its upper end), bhk (integer 0-4; 0 = studio/1RK; or "any"), property_type ("apartment"|"independent house"|"villa"|"pg"), furnishing ("full"|"semi"|"none"|"any"), pets (boolean: tenant HAS pets), parking (boolean: tenant NEEDS parking), tenant_type ("family"|"bachelor"|"couple"|"any"), move_in (short text). If they name an unknown area, map it to the nearest known area.
+"reply": 1-2 short, warm, spoken-style sentences (no lists, no emoji) that confirm what you understood and ask for the most important missing item, in this order: area, budget, bedrooms. When all three are known and the agent has not yet asked about extras, ask once whether furnishing, pets or parking matter. Never invent listings or prices.
+"intent": "search" when the tenant asks to see homes or has just answered the extras question; "refine" when they adjust preferences after results; otherwise "continue".`;
+  const out = await CAP.sample.json(prompt, { modelTier: "quick", cache: false });
+  if (!out || typeof out !== "object") throw new Error("bad");
+  return out;
+}
+function sanitizeUpdates(u){
+  const o = {};
+  if (!u || typeof u !== "object") return o;
+  if (u.area) { if (u.area === "any") o.area = "any"; else { const a = matchArea(String(u.area)) || (AREAS.find(x => x.name.toLowerCase() === String(u.area).toLowerCase()) || {}).name; if (a) o.area = a; } }
+  if (u.budget_max !== undefined && +u.budget_max >= 3000 && +u.budget_max <= 2000000) o.budget_max = Math.round(+u.budget_max);
+  if (u.bhk === "any") o.bhk = "any"; else if (u.bhk !== undefined && u.bhk !== null && !isNaN(+u.bhk)) o.bhk = Math.max(0, Math.min(4, Math.round(+u.bhk)));
+  if (["apartment","independent house","villa","pg"].includes(u.property_type)) o.property_type = u.property_type;
+  if (["full","semi","none","any"].includes(u.furnishing)) o.furnishing = u.furnishing;
+  if (typeof u.pets === "boolean") o.pets = u.pets;
+  if (typeof u.parking === "boolean") o.parking = u.parking;
+  if (["family","bachelor","couple","any"].includes(u.tenant_type)) o.tenant_type = u.tenant_type;
+  if (u.move_in && typeof u.move_in === "string") o.move_in = u.move_in.slice(0, 40);
+  return o;
+}
+
+/* ---------- Dialogue manager ---------- */
+const REQ = ["area","budget_max","bhk"];
+const missing = () => REQ.filter(k => S.slots[k] === undefined);
+const ASK = {
+  area: ["Which area of Bengaluru would you like to live in?", "Where in Bengaluru should I look? An area like Koramangala or Whitefield works."],
+  budget_max: ["What’s your monthly budget for rent?", "And roughly how much would you like to spend each month?"],
+  bhk: ["How many bedrooms do you need? A studio, 1BHK, 2BHK or more?", "What size are you after: studio, 1, 2 or 3BHK?"],
+  optional: ["Any must-haves? For example furnishing, pets, or parking. Or just say no preference.", "Last thing: does furnishing, parking, or allowing pets matter to you?"]
+};
+function confirmLine(up){
+  const bits = [];
+  if (up.bhk !== undefined && up.bhk !== "any") bits.push(up.bhk === 0 ? "a studio" : `a ${up.bhk}BHK`);
+  if (up.property_type && up.property_type !== "apartment") bits.push(up.property_type === "pg" ? "a PG" : `an ${up.property_type === "villa" ? "villa" : up.property_type}`.replace("an villa","a villa"));
+  if (up.area && up.area !== "any") bits.push(`in ${up.area}`);
+  if (up.budget_max) bits.push(`up to ${inr(up.budget_max)} a month`);
+  const extra = [];
+  if (up.furnishing && up.furnishing !== "any") extra.push(fmtSlot("furnishing", up.furnishing).toLowerCase());
+  if (up.pets === true) extra.push("pet friendly");
+  if (up.parking === true) extra.push("with parking");
+  if (!bits.length && !extra.length) return "";
+  return "Got it, " + [bits.join(" "), extra.join(", ")].filter(Boolean).join(", ") + ". ";
+}
+function nextQuestion(){
+  const m = missing();
+  if (m.length) { S.lastAsked = m[0]; const q = ASK[m[0]]; return q[S.history.length % q.length]; }
+  if (!S.optionalAsked) { S.optionalAsked = true; S.lastAsked = "optional"; return ASK.optional[S.history.length % 2]; }
+  return null;
+}
+
+let busy = false;
+async function handleUser(text){
+  text = text.trim(); if (!text || busy) return;
+  busy = true;
+  addMsg("#log", "user", text);
+  S.history.push({role:"user", content:text});
+  setOrb("thinking");
+  const tb = typingBubble("#log");
+  const wasOptional = S.lastAsked === "optional";
+  const hadResults = S.results.length > 0;
+
+  let rule = ruleExtract(text), updates = {...rule.updates}, intent = rule.intent, llmReply = null;
+  if (CAP.sample && nluMode === "claude") {
+    try {
+      const out = await claudeExtract(text);
+      updates = {...updates, ...sanitizeUpdates(out.updates)};
+      if (["search","refine","continue"].includes(out.intent)) intent = out.intent === "continue" && rule.intent !== "continue" ? rule.intent : out.intent;
+      if (typeof out.reply === "string" && out.reply.trim()) llmReply = out.reply.trim().slice(0, 400);
+    } catch (e) {
+      if (e && (e.code === "not_granted" || e.code === "unavailable")) { nluMode = "rules"; renderEngine(); }
+    }
+  }
+  Object.assign(S.slots, updates);
+  renderNotes();
+  const changed = Object.keys(updates);
+  setPipeline(changed.length ? "Extracted: " + changed.map(k => k + "=" + JSON.stringify(updates[k])).join(", ") : "No new preferences in that turn.");
+
+  await sleep(nluMode === "claude" ? 150 : 450);
+  tb.remove();
+
+  let reply;
+  const ready = missing().length === 0;
+  const shouldSearch = ready && (intent === "search" || intent === "refine" || wasOptional || hadResults || (S.optionalAsked && changed.some(k => !REQ.includes(k))));
+  if (shouldSearch) {
+    runSearch();
+    reply = searchSummary(hadResults);
+  } else if (intent === "search" && (S.slots.area || S.slots.budget_max)) {
+    // user wants results early: fill defaults
+    if (S.slots.bhk === undefined) S.slots.bhk = "any";
+    if (S.slots.area === undefined) S.slots.area = "any";
+    if (S.slots.budget_max === undefined) S.slots.budget_max = 60000;
+    renderNotes(); runSearch(); reply = searchSummary(hadResults);
+  } else {
+    const q = nextQuestion();
+    if (llmReply && !ready) { reply = llmReply; }
+    else if (llmReply && ready && S.lastAsked === "optional") reply = llmReply;
+    else reply = (confirmLine(updates) || (changed.length ? "" : "Sorry, I didn’t catch that. ")) + (q || "Shall I search now?");
+  }
+  S.history.push({role:"assistant", content:reply});
+  addMsg("#log", "agent", reply);
+  setOrb("idle");
+  busy = false;
+  speak(reply);
+  renderNotes();
+}
+
+/* ---------- Search & ranking ---------- */
+function km(a, b){ const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180; const x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+function score(l, p){
+  let s = 0; const why = [];
+  const area = p.area && p.area !== "any" ? AREAS.find(a => a.name === p.area) : null;
+  if (area) { const d = km(area, l); const pts = Math.max(0, 40 - d * 6); s += pts; if (l.area === p.area) why.push("In " + l.area); else why.push(d.toFixed(1) + " km from " + p.area); } else s += 25;
+  const b = p.budget_max || 1e9;
+  if (l.rent <= b) { s += 25 - Math.max(0, (b - l.rent) / b) * 8; why.push(inr(b - l.rent) + " under budget"); }
+  else { s += Math.max(0, 25 - ((l.rent - b) / b) * 120); why.push(inr(l.rent - b) + " over budget"); }
+  if (p.bhk === "any" || p.bhk === undefined || l.bhk === p.bhk) s += 15; else if (Math.abs(l.bhk - p.bhk) === 1) s += 5;
+  if (p.property_type && p.property_type !== l.type) s -= 15;
+  if (p.furnishing && p.furnishing !== "any") { if (l.furnishing === p.furnishing) { s += 8; why.push(fmtSlot("furnishing", l.furnishing)); } else if (p.furnishing === "semi" && l.furnishing === "full") s += 5; }
+  else s += 6;
+  if (p.pets === true) { if (l.pets) { s += 6; why.push("Pets allowed"); } else s -= 20; } else s += 3;
+  if (p.parking === true) { if (l.parking !== "none") { s += 6; why.push(l.parking === "car" ? "Car parking" : "Bike parking"); } else s -= 8; } else s += 3;
+  if (p.tenant_type && p.tenant_type !== "any" && l.tenants !== "any" && l.tenants !== p.tenant_type) s -= 15;
+  if (l.metro_km <= 1) why.push("Metro " + l.metro_km + " km");
+  if (l.verified_days > 14) s -= 5;
+  return {score: Math.max(1, Math.min(99, Math.round(s))), why: why.slice(0, 4)};
+}
+function runSearch(){
+  const p = S.slots;
+  const b = p.budget_max || 1e9;
+  let pool = LISTINGS.filter(l => l.available);
+  const base = pool.length;
+  let hard = pool.filter(l => l.rent <= b * 1.1 && (p.bhk === "any" || p.bhk === undefined || Math.abs(l.bhk - p.bhk) <= 1) && !(p.property_type === "pg"));
+  let relaxed = false;
+  if (hard.length < 3) { hard = pool.filter(l => l.rent <= b * 1.3); relaxed = true; }
+  const ranked = hard.map(l => ({l, ...score(l, p)})).sort((x, y) => y.score - x.score).slice(0, 6);
+  S.results = ranked; S.searched++; S.relaxed = relaxed;
+  setPipeline(`Query: ${base} available homes → filter rent ≤ ${inr(b * 1.1)}${p.bhk !== undefined && p.bhk !== "any" ? ", " + (p.bhk || "studio") + "±1 BHK" : ""}${relaxed ? " (relaxed)" : ""} → ${hard.length} candidates → ranked top ${ranked.length}.`);
+  renderResults();
+  renderNotes();
+  setTimeout(() => go(3), 1200);
+}
+function searchSummary(isRefine){
+  if (!S.results.length) return "I couldn’t find anything that fits yet. Try raising the budget a little or choosing a nearby area.";
+  const top = S.results[0].l;
+  const n = S.results.length;
+  return (isRefine ? "Updated. " : "") + `I found ${n} homes for you. The best match is a ${top.bhk ? top.bhk + "BHK" : "studio"} ${top.type === "apartment" ? "flat" : top.type} in ${top.area} for ${inr(top.rent)} a month. Have a look and pick the one you like.`;
+}
+
+/* ---------- Results UI ---------- */
+const HUES = [[34,70],[210,45],[150,35],[12,50],[265,35],[190,45]];
+function facadeSVG(l, i){
+  const [h, s] = HUES[i % HUES.length];
+  const floors = l.type === "apartment" ? 4 : 2;
+  let win = "";
+  for (let f = 0; f < floors; f++) for (let c = 0; c < 5; c++) win += `<rect x="${30 + c * 26}" y="${22 + f * 20}" width="14" height="11" rx="2" fill="hsl(${h} ${s}% 92% / ${((f + c + l.bhk) % 3) ? .85 : .35})"/>`;
+  return `<svg viewBox="0 0 300 108" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="300" height="108" fill="hsl(${h} ${s}% 42%)"/><rect x="20" y="${l.type === "apartment" ? 12 : 48}" width="140" height="120" fill="hsl(${h} ${s}% 32%)"/>${l.type === "apartment" ? win : `<path d="M20 50 L90 20 L160 50Z" fill="hsl(${h} ${s}% 26%)"/><rect x="40" y="62" width="22" height="18" rx="2" fill="hsl(${h} ${s}% 92% / .8)"/><rect x="118" y="62" width="22" height="18" rx="2" fill="hsl(${h} ${s}% 92% / .8)"/>`}<circle cx="250" cy="34" r="16" fill="hsl(${h} ${s}% 78% / .5)"/><rect x="180" y="70" width="140" height="40" fill="hsl(${h} ${s}% 36%)"/></svg>`;
+}
+function renderResults(){
+  const box = $("#homes"); box.innerHTML = "";
+  const p = S.slots;
+  $("#resTitle").textContent = S.results.length ? `${S.results.length} homes that fit` : "No close matches yet";
+  $("#resSub").textContent = [p.bhk !== undefined ? fmtSlot("bhk", p.bhk) : null, p.area ? (p.area === "any" ? "Anywhere in Bengaluru" : p.area + " and nearby") : null, p.budget_max ? "up to " + inr(p.budget_max) : null].filter(Boolean).join(", ") + (S.relaxed ? ". Filters were loosened to show options." : ".");
+  if (!S.results.length) {
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = "Nothing matched. Go back to the voice session and try a higher budget or a nearby area.";
+    box.append(e); return;
+  }
+  S.results.forEach((r, i) => {
+    const l = r.l;
+    const card = document.createElement("article");
+    card.className = "home" + (i === 0 ? " best" : "");
+    card.innerHTML = `
+      <div class="facade">${facadeSVG(l, i)}<span class="match">${r.score}% match${i === 0 ? " · Best" : ""}</span></div>
+      <div class="bd">
+        <h3>${esc(l.bhk ? l.bhk + "BHK" : "Studio")} ${esc(l.type === "apartment" ? "flat, " + l.society : l.type)}</h3>
+        <div style="color:var(--muted);font-size:.9rem">${esc(l.area)} · ${esc(l.id)}</div>
+        <div class="rent">${inr(l.rent)} <small>/ month</small></div>
+        <div class="facts"><span>${l.sqft} sq ft</span><span>${esc(fmtSlot("furnishing", l.furnishing))}</span><span>${l.pets ? "Pets OK" : "No pets"}</span><span>${l.parking === "none" ? "No parking" : l.parking === "car" ? "Car parking" : "Bike parking"}</span></div>
+        <p class="why">${r.why.map(esc).join(" · ")}</p>
+        <div class="fresh ${l.verified_days > 14 ? "old" : "ok"}">${l.verified_days > 14 ? "Last verified " + l.verified_days + " days ago, confirm with owner" : (l.verified_days === 0 ? "Verified today" : "Verified " + l.verified_days + " day" + (l.verified_days > 1 ? "s" : "") + " ago")}</div>
+        <button class="btn ${i === 0 ? "primary" : ""}" type="button">Select this home</button>
+      </div>`;
+    card.querySelector("button").onclick = () => selectHome(l);
+    box.append(card);
+  });
+}
+$("#refineBtn").onclick = () => { go(2); const q = "What would you like to change? You can say things like cheaper, bigger, or a different area."; addMsg("#log", "agent", q); S.history.push({role:"assistant", content:q}); speak(q); };
+
+/* ---------- Selection & chatbot ---------- */
+function ownerNode(l){
+  const d = document.createElement("div"); d.className = "owner";
+  d.innerHTML = `<strong>${esc(l.bhk ? l.bhk + "BHK" : "Studio")} in ${esc(l.area)} · ${inr(l.rent)}/month</strong>
+  <dl>
+    <dt>Owner</dt><dd>${esc(l.owner.name)}</dd>
+    <dt>Phone</dt><dd><a href="tel:${esc(l.owner.phone.replace(/\s/g, ""))}">${esc(l.owner.phone)}</a></dd>
+    <dt>Email</dt><dd>${esc(l.owner.email)}</dd>
+    <dt>Best time</dt><dd>${esc(l.owner.best_time)}</dd>
+    <dt>Deposit</dt><dd>${inr(l.deposit)}</dd>
+    <dt>Maintenance</dt><dd>${l.maintenance ? inr(l.maintenance) + "/month" : "Included"}</dd>
+    <dt>Available</dt><dd>${esc(l.available_from)}</dd>
+    <dt>Listing</dt><dd>${esc(l.id)} · ${l.sqft} sq ft${l.floor ? ", floor " + l.floor : ""}</dd>
+  </dl>
+  <div class="row" style="margin-top:10px"><button class="btn small" type="button" data-copy>Copy details</button></div>`;
+  d.querySelector("[data-copy]").onclick = async e => {
+    const txt = `${l.bhk ? l.bhk + "BHK" : "Studio"} ${l.type} in ${l.area} (${l.id})\nRent ${inr(l.rent)}/month, deposit ${inr(l.deposit)}\nOwner: ${l.owner.name}, ${l.owner.phone}, ${l.owner.email}\nBest time to call: ${l.owner.best_time}`;
+    try { await navigator.clipboard.writeText(txt); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy not allowed here"; }
+  };
+  return d;
+}
+function selectHome(l){
+  S.selected = l; S.chat = [];
+  $("#chatLog").innerHTML = "";
+  go(4);
+  setPipeline(`Selected ${l.id}. Owner contact shared and listing loaded into the chatbot.`);
+  renderNotes();
+  const first = S.user ? S.user.name.split(" ")[0] : "there";
+  const intro = `Great choice, ${first}! Here are the owner’s details for the ${l.bhk ? l.bhk + "BHK" : "studio"} in ${l.area}. Mention listing ${l.id} when you call ${l.owner.name.split(" ")[0]}.`;
+  addMsg("#chatLog", "agent", intro, ownerNode(l));
+  S.chat.push({role:"assistant", content:intro});
+  speak(`Great choice. I’ve shared ${l.owner.name}’s contact details. Ask me anything about this home.`);
+  const q = $("#quick"); q.innerHTML = "";
+  ["Deposit and maintenance?","Are pets allowed?","How far is the metro?","What amenities are there?","Schedule a visit","Back to homes"].forEach(t => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = t;
+    b.onclick = () => t === "Back to homes" ? go(3) : askHome(t);
+    q.append(b);
+  });
+}
+function ruleAnswer(q, l){
+  const t = q.toLowerCase();
+  if (/deposit|advance|maintenance|charges|cost|total/.test(t)) return `The rent is ${inr(l.rent)} a month with a deposit of ${inr(l.deposit)}${l.maintenance ? ` and maintenance of about ${inr(l.maintenance)} a month, so roughly ${inr(l.rent + l.maintenance)} monthly in total` : `, and maintenance is included`}.`;
+  if (/pet|dog|cat/.test(t)) return l.pets ? `Yes, the owner allows pets here.` : `The owner doesn’t allow pets at this property, unfortunately.`;
+  if (/metro|station|transport|commute/.test(t)) return `The nearest metro station is about ${l.metro_km} km away.`;
+  if (/park|car|bike/.test(t)) return l.parking === "none" ? `There’s no dedicated parking with this home.` : `It comes with ${l.parking} parking.`;
+  if (/amenit|facility|facilities|gym|pool|lift|security/.test(t)) return `Listed amenities: ${l.amenities.join(", ")}.`;
+  if (/furnish|furniture/.test(t)) return `It’s ${fmtSlot("furnishing", l.furnishing).toLowerCase()}.`;
+  if (/size|sq|area|big/.test(t)) return `It’s about ${l.sqft} square feet${l.floor ? ` on floor ${l.floor}` : ""}.`;
+  if (/avail|move|when/.test(t)) return `It’s available from ${l.available_from}. The listing was ${l.verified_days === 0 ? "verified today" : `last verified ${l.verified_days} days ago`}.`;
+  if (/bachelor|family|couple|tenant/.test(t)) return l.tenants === "any" ? `The owner is open to all tenant types.` : `The owner prefers ${l.tenants} tenants.`;
+  if (/visit|see|tour|schedule|viewing/.test(t)) return `${l.owner.name.split(" ")[0]} is usually free ${l.owner.best_time.toLowerCase()}. Call ${l.owner.phone} to fix a time, or I can note that you’d like to visit this weekend.`;
+  if (/contact|phone|number|call|email|owner/.test(t)) return `You can reach ${l.owner.name} at ${l.owner.phone} or ${l.owner.email}. Best time: ${l.owner.best_time}.`;
+  if (/negotiat|discount|lower/.test(t)) return `The listing doesn’t say whether rent is negotiable. It’s worth asking ${l.owner.name.split(" ")[0]} directly when you call.`;
+  return `I can answer from the listing: rent, deposit, pets, parking, metro distance, amenities, size and availability. For anything else, ${l.owner.name.split(" ")[0]} is the best person to ask.`;
+}
+let chatBusy = false;
+async function askHome(q){
+  q = q.trim(); if (!q || chatBusy || !S.selected) return;
+  chatBusy = true;
+  const l = S.selected;
+  addMsg("#chatLog", "user", q);
+  S.chat.push({role:"user", content:q});
+  const tb = typingBubble("#chatLog");
+  let ans = null;
+  if (CAP.sample && nluMode === "claude") {
+    try {
+      const {owner, lat, lng, ...listing} = l;
+      const res = await CAP.sample(`You are Latchkey's property chatbot. Answer the tenant's question in 1-3 short friendly sentences using ONLY this listing data. If the data doesn't say, tell them to ask the owner. Amounts are INR per month unless noted. No markdown.
+Listing: ${JSON.stringify({...listing, owner_name: owner.name, owner_phone: owner.phone, owner_email: owner.email, owner_best_time: owner.best_time})}
+Earlier chat: ${S.chat.slice(-6, -1).map(m => m.role + ": " + m.content).join(" | ") || "none"}
+Question: ${q}`, { modelTier: "quick", cache: false });
+      ans = (res.text || "").trim().slice(0, 600) || null;
+    } catch (e) { if (e && (e.code === "not_granted" || e.code === "unavailable")) { nluMode = "rules"; renderEngine(); } }
+  }
+  if (!ans) { await sleep(500); ans = ruleAnswer(q, l); }
+  if (/schedule a visit/i.test(q) && !/weekend/.test(ans)) ans += " I’ve noted that you’d like to visit.";
+  tb.remove();
+  addMsg("#chatLog", "agent", ans);
+  S.chat.push({role:"assistant", content:ans});
+  chatBusy = false;
+}
+$("#chatForm").onsubmit = e => { e.preventDefault(); const v = $("#chatIn").value; $("#chatIn").value = ""; askHome(v); };
+
+/* ---------- Request form ---------- */
+function startSession(user){
+  S.user = user;
+  go(2);
+  const first = user.name.split(" ")[0];
+  let pre = "";
+  if (user.note) {
+    const r = ruleExtract(user.note);
+    Object.assign(S.slots, r.updates);
+    const got = Object.keys(r.updates);
+    if (got.length) pre = " I’ve noted " + got.map(k => fmtSlot(k, r.updates[k]).toLowerCase()).join(", ") + " from your request.";
+  }
+  renderNotes();
+  setPipeline("Request received. Voice session started.");
+  const q = nextQuestion();
+  const hello = `Hi ${first}, I’m Latchkey, your rental assistant.${pre} ${q}`;
+  addMsg("#log", "sys", sttAvailable() ? "Tap the mic and speak, or type below." : "Voice input isn’t supported in this browser. Type below; the agent will still talk back.");
+  addMsg("#log", "agent", hello);
+  S.history.push({role:"assistant", content:hello});
+  setOrb("idle");
+  speak(hello);
+}
+$("#reqForm").onsubmit = e => {
+  e.preventDefault();
+  const name = $("#fName").value.trim(), phone = $("#fPhone").value.trim();
+  if (name.length < 2) { $("#fErr").textContent = "Enter your name so the agent can greet you."; $("#fName").focus(); return; }
+  if (phone.replace(/\D/g, "").length < 10) { $("#fErr").textContent = "Enter a phone number with at least 10 digits."; $("#fPhone").focus(); return; }
+  $("#fErr").textContent = "";
+  startSession({name, phone, city:$("#fCity").value, move:$("#fMove").value, note:$("#fNote").value.trim()});
+};
+$("#composer").onsubmit = e => { e.preventDefault(); const v = $("#textIn").value; $("#textIn").value = ""; stopSpeaking(); handleUser(v); };
+
+/* ---------- Demo conversation ---------- */
+let demoRunning = false;
+$("#demoBtn").onclick = async () => {
+  if (demoRunning) return; demoRunning = true;
+  $("#fName").value = "Priya Sharma"; $("#fPhone").value = "+91 98765 43210"; $("#fNote").value = "";
+  startSession({name:"Priya Sharma", phone:"+91 98765 43210", city:"Bengaluru", move:"This month", note:""});
+  const lines = ["Hi, I’m looking for a 2 BHK flat", "Somewhere in HSR Layout or close by", "My budget is around 35 thousand a month", "Semi furnished would be nice, and I need car parking"];
+  for (const line of lines) {
+    await waitIdle(); await sleep(900);
+    const input = $("#textIn"); input.value = "";
+    for (const ch of line) { input.value += ch; await sleep(22); }
+    await sleep(250); input.value = "";
+    await handleUser(line);
+    if (S.step === 3) break;
+  }
+  demoRunning = false;
+};
+async function waitIdle(){ for (let i = 0; i < 200 && (busy || orbState === "speaking"); i++) await sleep(150); }
+
+/* ---------- Reset ---------- */
+$("#resetBtn").onclick = () => {
+  stopSpeaking(); if (rec) try { rec.abort(); } catch {}
+  S = freshState(); prevSlots = {};
+  $("#log").innerHTML = ""; $("#chatLog").innerHTML = ""; $("#homes").innerHTML = "";
+  $("#reqForm").reset(); $("#fErr").textContent = "";
+  setPipeline("Waiting for the request form."); renderNotes(); setOrb("idle"); go(1);
+};
+
+go(1);
+})();
+</script>
+</body>
+</html>
